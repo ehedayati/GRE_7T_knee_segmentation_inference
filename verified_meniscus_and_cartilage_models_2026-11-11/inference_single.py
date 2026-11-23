@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Segment one original multi-echo GRE NIfTI with a preserved joint cartilage/meniscus model.
+"""Segment multi-echo GRE NIfTI with a packaged cartilage or joint model.
 
 Loads inference settings and verifies the checkpoint hash from manifest.json
 beside the model. No training CSV or project internal_libs are needed.
@@ -21,6 +21,7 @@ import torch
 # Shared release-local architecture; also works when called from another directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from torch_unet import UNet3D
+from gpu_runtime import resolve_device
 
 
 def load_settings(model_path: Path):
@@ -41,8 +42,8 @@ def load_settings(model_path: Path):
     if digest.hexdigest() != entry["sha256"]:
         raise ValueError(f"Checkpoint SHA-256 mismatch: {model_path}")
     cfg = SimpleNamespace(**entry["inference"])
-    if cfg.Network not in ("UNet", "UNet2") or cfg.out_channel != 5:
-        raise ValueError("This runner supports the preserved five-class UNet/UNet2 models")
+    if cfg.Network not in ("UNet", "UNet2") or cfg.out_channel not in (3,5):
+        raise ValueError("This runner supports the three-class cartilage and five-class joint UNet/UNet2 models")
     if cfg.num_echos != len(cfg.specific_echos) or cfg.num_echos < 1:
         raise ValueError("Manifest echo count does not match its echo indices")
     if cfg.crop_size <= 0 or cfg.window_size <= 0:
@@ -179,10 +180,7 @@ def main() -> None:
         raise ValueError("Output must end in .nii or .nii.gz")
 
     cfg = load_settings(model_path)
-    device = torch.device(
-        ("cuda:0" if torch.cuda.is_available() else "cpu")
-        if args.device == "auto" else args.device
-    )
+    device = resolve_device(args.device)
     nii = nib.load(str(input_path))
     raw = np.asanyarray(nii.dataobj)
     image = prepare_image(raw, list(cfg.specific_echos), cfg)

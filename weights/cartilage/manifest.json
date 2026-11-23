@@ -94,6 +94,56 @@
         "crop_size": 256,
         "window_size": 32
       }
+    },
+    {
+      "name": "cartilage_only",
+      "checkpoint": "cartilage_only.pt",
+      "sha256": "519e2cc81a0d0d5f797bdff56923ea9ffcee6d0ef5691465f3eabcaa0cfe652b",
+      "bytes": 14438527,
+      "epoch": 2,
+      "validation_dice": 0.8043751663251703,
+      "recorded_mean_dice": 0.8095133897316958,
+      "inference": {
+        "Network": "UNet2",
+        "Unet_res_no": 3,
+        "num_echos": 4,
+        "specific_echos": [
+          0,
+          2,
+          4,
+          6
+        ],
+        "out_channel": 3,
+        "normalize": true,
+        "z_score": true,
+        "crop_size": 256,
+        "window_size": 32
+      }
+    },
+    {
+      "name": "cartilage_expanded_corrected",
+      "checkpoint": "cartilage_expanded_corrected.pt",
+      "sha256": "bdf42938ee11ef5cd4bbe6ded9de4dee6e6e0bed7bd571420d75e1ee53bd0e78",
+      "bytes": 14438527,
+      "epoch": 8,
+      "validation_dice": 0.8537936521593282,
+      "inference": {
+        "Network": "UNet2",
+        "Unet_res_no": 3,
+        "num_echos": 4,
+        "specific_echos": [
+          0,
+          2,
+          4,
+          6
+        ],
+        "out_channel": 3,
+        "normalize": true,
+        "z_score": true,
+        "crop_size": 256,
+        "window_size": 32
+      }
     }
-  ]
+  ],
+  "default_checkpoint": "cartilage_expanded_corrected.pt"
 }

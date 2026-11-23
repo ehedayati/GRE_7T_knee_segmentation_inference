@@ -50,7 +50,7 @@ print('Finished fake run',flush=True)
         model_root=Path(self.models_temp.name)
         self.cart_dir=model_root/'cart';self.men_dir=model_root/'men'
         self.cart_dir.mkdir();self.men_dir.mkdir()
-        self.write_models(self.cart_dir,3,['top3_unet2_4echo','top1_unet_4echo'])
+        self.write_models(self.cart_dir,3,['cartilage_only','top3_unet2_4echo','top1_unet_4echo'])
         self.write_models(self.men_dir,5,['joint_unet_4echo_five_losses','joint_unet_4echo_three_losses'])
         self.panel = ui.Panel(self.root,self.pipeline,bash=sys.executable,
                               cartilage_dir=self.cart_dir,meniscus_dir=self.men_dir)
@@ -67,7 +67,7 @@ print('Finished fake run',flush=True)
         for name in names:
             (folder/(name+'.pt')).write_text('mock weights, never loaded')
             entries.append({'name':name,'checkpoint':name+'.pt','sha256':'a'*64,
-                            'inference':{'Network':'UNet2' if 'unet2' in name else 'UNet',
+                            'inference':{'Network':'UNet2' if 'unet2' in name or name=='cartilage_only' else 'UNet',
                                          'out_channel':classes,'num_echos':4,'specific_echos':[0,2,4,6],
                                          'Unet_res_no':3,'normalize':True,'z_score':True,
                                          'crop_size':256,'window_size':32}})
@@ -351,12 +351,21 @@ if 'missing' not in a.input:out.with_name('gre.json').write_text('{}')
             # The subprocess inherits the environment: visibility is never overridden.
             self.assertNotIn('env',probe.call_args.kwargs)
 
+    def test_catalog_default_refresh_preserves_explicit_choices(self):
+        path=self.cart_dir/'manifest.json'
+        manifest=json.loads(path.read_text());manifest['default_checkpoint']='top1_unet_4echo.pt'
+        path.write_text(json.dumps(manifest))
+        catalog=self.panel.models()
+        self.assertEqual(Path(catalog['defaults']['cartilage']).name,'top1_unet_4echo.pt')
+        self.panel.start(self.payload(cartilage_model=str(self.cart_dir/'cartilage_only.pt')))
+        self.assertEqual(self.wait()['settings']['cartilage_model'],str(self.cart_dir/'cartilage_only.pt'))
+
     def test_model_catalog_defaults(self):
         catalog=self.panel.models()
-        self.assertEqual(len(catalog['cartilage']),2)
+        self.assertEqual(len(catalog['cartilage']),3)
         self.assertEqual(len(catalog['meniscus']),2)
         self.assertEqual(catalog['errors'],[])
-        self.assertEqual(Path(catalog['defaults']['cartilage']).name,'top3_unet2_4echo.pt')
+        self.assertEqual(Path(catalog['defaults']['cartilage']).name,'cartilage_only.pt')
         self.assertEqual(Path(catalog['defaults']['meniscus']).name,'joint_unet_4echo_five_losses.pt')
         self.assertEqual(sum(model['default'] for model in catalog['cartilage']),1)
         self.panel.start(self.payload())
@@ -376,9 +385,9 @@ if 'missing' not in a.input:out.with_name('gre.json').write_text('{}')
         self.panel.start(self.payload(output=str(second),meniscus_model=str(men)))
         self.assertEqual(self.wait()['state'],'completed')
         forwarded=json.loads((second/'forwarded_models.json').read_text())
-        self.assertEqual(forwarded['cartilage'],str(self.cart_dir/'top3_unet2_4echo.pt'))
+        self.assertEqual(forwarded['cartilage'],str(self.cart_dir/'cartilage_only.pt'))
         self.assertEqual(forwarded['meniscus'],str(men))
-        self.assertEqual(self.panel.models()['defaults']['cartilage'],str(self.cart_dir/'top3_unet2_4echo.pt'))
+        self.assertEqual(self.panel.models()['defaults']['cartilage'],str(self.cart_dir/'cartilage_only.pt'))
 
     def test_custom_model_metadata_and_class_validation(self):
         custom=Path(self.models_temp.name)/'custom';custom.mkdir()
@@ -397,7 +406,7 @@ if 'missing' not in a.input:out.with_name('gre.json').write_text('{}')
 
     def test_checkpoint_browser(self):
         entries=self.panel.browse(str(self.cart_dir),'checkpoint')['entries']
-        self.assertEqual({item['name'] for item in entries},{'top3_unet2_4echo.pt','top1_unet_4echo.pt'})
+        self.assertEqual({item['name'] for item in entries},{'cartilage_only.pt','top3_unet2_4echo.pt','top1_unet_4echo.pt'})
 
     def test_http(self):
         server=ui.ThreadingHTTPServer(('127.0.0.1',0),ui.make_handler(self.panel))
@@ -421,7 +430,7 @@ if 'missing' not in a.input:out.with_name('gre.json').write_text('{}')
                 probe.assert_called_once_with(fresh=True)
             self.assertTrue(json.loads(call('/api/browse'))['entries'])
             models=json.loads(call('/api/models'))
-            self.assertEqual(Path(models['defaults']['cartilage']).name,'top3_unet2_4echo.pt')
+            self.assertEqual(Path(models['defaults']['cartilage']).name,'cartilage_only.pt')
             call('/api/run',self.payload(all_echoes=False,output_parent=str(self.root),output_name='HTTP_results'))
             self.assertEqual(self.wait()['state'],'completed')
             self.assertEqual(json.loads(call('/api/status'))['state'],'completed')

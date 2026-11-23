@@ -20,58 +20,82 @@ Alternatively, install all MRIForge extras:
 python -m pip install "mriforge[all]" nvidia-ml-py
 ```
 
-Both options include the dependencies required for segmentation. nvidia-ml-py
-provides GPU-utilization reporting. MONAI is not required.
+Both options include the dependencies required for segmentation.
+nvidia-ml-py provides GPU monitoring and CLI automatic GPU selection.
 
 For GPU inference, use a CUDA-enabled PyTorch installation compatible with the
 server's NVIDIA driver.
 
 ## Model weights
 
-Place the trained weights in `weights/cartilage/` and `weights/joint/` relative
-to the application root. Both the UI and command-line launcher use these folders
-by default. The folders already contain the required manifests and checksums.
-
-The default workflow needs these two checkpoint files:
+Place the separately supplied checkpoints in the application root's
+`weights/cartilage/` and `weights/joint/` directories. Each directory already
+contains its `manifest.json` and checkpoint checksums.
 
 ```text
 weights/
   cartilage/
     manifest.json
     SHA256SUMS
-    top3_unet2_4echo.pt
+    cartilage_expanded_corrected.pt
   joint/
     manifest.json
     SHA256SUMS
-    joint_unet_4echo_five_losses.pt
+    joint_expanded_corrected.pt
 ```
 
-- **Cartilage weights:** `weights/cartilage/top3_unet2_4echo.pt` supplies the
-  preferred four-echo UNet2 cartilage prediction (labels 1 and 2).
-- **Joint weights:** `weights/joint/joint_unet_4echo_five_losses.pt` supplies the
-  cartilage/meniscus network; this workflow uses its meniscus labels 3 and 4.
-
-From the application root, copy the separately supplied checkpoints:
+- **Cartilage weights** use the expanded corrected four-echo UNet2 at epoch 8
+  for labels 1 and 2.
+- **Joint weights** use the expanded corrected four-echo UNet at epoch 2.
+  The combined pipeline uses its meniscus labels 3 and 4.
 
 ```bash
-cp /path/to/top3_unet2_4echo.pt weights/cartilage/
-cp /path/to/joint_unet_4echo_five_losses.pt weights/joint/
+cp /path/to/cartilage_expanded_corrected.pt weights/cartilage/
+cp /path/to/joint_expanded_corrected.pt weights/joint/
 ```
 
-Keep the exact checkpoint filenames and the supplied manifests. Inference
-verifies the selected checkpoint's SHA-256 against the adjacent manifest.
-The weights are excluded from Git; manifests and Python network definitions
-are included. No UI model-path changes are needed for the two defaults.
+Keep the supplied filenames. The UI and CLI read `default_checkpoint` from
+each catalog. Inference checks the chosen file's SHA-256 against its manifest
+and loads the checkpoint strictly. Git includes the manifests and network
+definitions. Checkpoint files are distributed separately.
 
-Optional alternative cartilage checkpoints go in `weights/cartilage/` as well:
+Optional alternatives in `weights/cartilage/` include `cartilage_only.pt`,
+`top3_unet2_4echo.pt`, `top1_unet_4echo.pt`, and `top2_unet2_3echo.pt`.
+`weights/joint/` also supports `joint_unet_4echo_five_losses.pt`.
 
-- `top1_unet_4echo.pt`
-- `top2_unet2_3echo.pt`
+Reload the UI after adding checkpoints. Choose an installed alternative in
+**Networks** or set `CARTILAGE_MODEL_PATH` and `MENISCUS_MODEL_PATH` for the CLI.
+Custom checkpoint locations need a matching `manifest.json` beside the file.
 
-After copying weights, start or reload the UI to refresh its network catalog.
-Custom checkpoint locations remain supported through the Networks panel or the
-CARTILAGE_MODEL_PATH and MENISCUS_MODEL_PATH environment variables; each custom
-location needs its own matching manifest.json.
+## Add or replace a trained checkpoint
+
+From this release directory, install the best checkpoint from a completed
+training run:
+
+```bash
+python install_model.py --task cartilage \
+  --run-dir /path/to/cartilage_run --name cartilage_v2
+```
+
+This uses `checkpoints/best.pt` and the adjacent `manifest.json` from that run.
+Use `--checkpoint last` or `--checkpoint epoch_007.pt` to choose another export.
+You can also point directly to an exported checkpoint:
+
+```bash
+python install_model.py --task meniscus \
+  --model-path /path/to/joint_run/checkpoints/best.pt \
+  --name joint_v2 --make-default
+```
+
+Without `--make-default`, the new checkpoint is an option in **Networks** and
+the current default stays selected. Use `--replace` to replace different
+weights or settings under an existing name. Reload the UI after installing.
+
+The installer verifies the source checksum and loads the weights strictly on
+CPU. It copies the checkpoint into `weights/cartilage/` or `weights/joint/` and
+updates that catalog, its checkpoint checksums, and the release metadata and
+checksums. Commit the changed manifests and checksum files when publishing the
+new catalog. The checkpoint files remain Git-ignored.
 
 ## Start the browser UI
 
@@ -97,29 +121,30 @@ ssh -N -L 8501:127.0.0.1:8501 USER@SERVER
 Replace USER@SERVER with your normal SSH destination. Then open the printed
 localhost URL in your workstation browser. Ctrl+C stops the UI and its active run.
 
-The UI provides:
+Open **Browse MRI…** to choose **NIfTI file** or **GRE DICOM folder** inside the
+server picker. Click a folder in the displayed path to jump to it, or paste a
+directory path and press Enter. The MRI and output pickers each remember their
+last folder while the page is open.
 
-- NIfTI file or GRE DICOM series-folder selection on server storage.
-- Automatic MRIForge conversion before segmentation for DICOM input.
-- Output parent folder selection plus a separate new results folder name.
-- Visible-GPU availability and a populated compute-device dropdown. Auto selects
-  the visible GPU with the most free memory when the run starts; CPU is supported.
-- Meniscus correction radius and optional all-echo output.
-- Progress, logs, stop control and output paths.
-- A separate Networks panel below Progress, with Cartilage above Meniscus.
-  The networks can be changed independently; current defaults stay selected
-  unless you manually change them. Custom weights require matching manifests.
+Choose an output parent folder, enter a new results folder name, and set the
+compute device, meniscus correction radius, and all-echo output option.
+**Refresh GPUs** sits beside the compute device dropdown and updates the list.
+Auto uses the visible GPU with the most free memory when a run starts. You can
+also select CPU.
 
-The UI uses the active Python interpreter for all processing. GPU visibility is
-inherited from the launching session; it does not acquire a scheduler allocation.
-Free memory is a snapshot, not a reservation. Utilization is shown when available.
+**Networks** sits directly above **Run segmentation**. The cartilage and
+meniscus selections are independent. **Progress** shows the current step,
+errors and saved outputs. Expand **Processing log** to read or save the log.
+
+The UI uses the launching Python environment and the GPUs visible to that
+session.
 
 ## GRE DICOM input
 
-In the UI, choose **GRE DICOM series folder** under Input format. Browse to the
-folder containing one GRE magnitude series with all its echoes, then select
-**Use this DICOM series**. Choose your output parent and new results folder
-name, then run segmentation.
+Open **Browse MRI…**, choose **GRE DICOM folder** under **Input format**, and
+navigate to the folder containing one GRE magnitude series with all its echoes.
+Click **Use this folder**, then choose your output parent and new results folder
+name and run segmentation.
 
 MRIForge converts the series first. The UI saves these files in the results
 folder and uses that NIfTI for both networks and the all-echo mask:
@@ -162,8 +187,8 @@ first using the command above, or use the UI for automatic conversion.
 bash run_segmentation.sh /path/to/multi_echo_GRE.nii.gz /path/to/new_results
 ```
 
-Optional positional arguments: DEVICE (default cuda:0) and correction radius in
-mm (default 1.0):
+The optional third argument selects the device and defaults to `auto`. The
+optional fourth argument sets the correction radius in mm and defaults to 1.0.
 
 ```bash
 bash run_segmentation.sh /path/scan.nii.gz /path/new_results cuda:1 1.0
@@ -171,13 +196,14 @@ bash run_segmentation.sh /path/scan.nii.gz /path/new_results cuda:1 1.0
 
 ALL_ECHOES=0 omits the fifth step. PYTHON_BIN selects a Python executable.
 CARTILAGE_MODEL_PATH and MENISCUS_MODEL_PATH can independently override the
-checkpoint paths; each needs manifest.json beside it. UI auto-device selection
-is performed by the UI; the Bash/standalone inference defaults remain unchanged.
+checkpoint paths. Each needs a matching manifest.json beside it. The combined
+launcher resolves `auto` once and sends both models to that device. The GPU query
+uses NVML. Choose `cpu` or `cuda:N` to select a device explicitly.
 
 Stages:
 
-1. Cartilage-only inference: default top3 UNet2, echoes [0,2,4,6].
-2. Joint inference for menisci: default five-loss UNet, echoes [0,2,4,6].
+1. Cartilage-only inference with the expanded corrected UNet2, echoes [0,2,4,6].
+2. Joint inference for menisci with the expanded corrected UNet, echoes [0,2,4,6].
 3. Automatic meniscus correction and extraction of labels 3/4.
 4. Merge with cartilage labels 1/2, flagging overlaps as label 5.
 5. Optional repetition of the merged mask across every input echo.
@@ -257,22 +283,16 @@ These tools do not resolve merged overlap label 5.
 
 ## Models and manifests
 
-Supported cartilage checkpoint filenames (distributed separately):
+The catalog lists the model architecture, label count, echo indices, residual
+units, normalization, crop/window sizes and SHA-256 checksum for each file.
+The default cartilage network has three output classes. The joint network
+has five. The combined runner uses both through the shared inference script.
 
-- top3_unet2_4echo.pt (default)
-- top1_unet_4echo.pt
-- top2_unet2_3echo.pt
+To run just the raw joint model:
 
-Supported joint checkpoint filename (distributed separately):
-
-- joint_unet_4echo_five_losses.pt (default)
-
-The rejected three-loss joint model is excluded from this release and its
-release catalog entry removed. The originals remain in the research directory.
-CSV training configurations, notebooks, datasets and old training code are not
-required or included. Settings and checkpoint hashes come from manifest.json.
-The UI catalogs all retained entries. Do not rename weight files without also
-updating their manifest entries.
+```bash
+bash verified_meniscus_and_cartilage_models_2026-11-11/run_inference.sh /path/scan.nii.gz /path/results auto
+```
 
 Both runners use the shared `torch_unet.py` class in the release root. It
 reproduces the archived MONAI UNet/UNet2 definitions using standard PyTorch
@@ -284,13 +304,8 @@ This adaptation preserves module names, residual/skip paths, padding,
 InstanceNorm3d and scalar PReLU. MONAI attribution and the Apache 2.0 license
 are in THIRD_PARTY_NOTICES.md and licenses/MONAI-LICENSE.txt.
 
-Strict loading of all four checkpoints and exact synthetic CPU output parity
-against MONAI were checked locally. Full-volume server inference with the
-updated release remains to be verified; the original verified runners still
-use MONAI and have not been changed.
-
-Binary meniscus-only networks and arbitrary architectures require adapters. Custom manifests must also specify
-residual units, echoes, normalization, crop/window sizes and SHA-256.
+Custom checkpoints need the architecture and manifest fields described
+above, with the expected number of output classes for their role.
 
 ## Input and system requirements
 
@@ -307,11 +322,10 @@ residual units, echoes, normalization, crop/window sizes and SHA-256.
 - DICOM conversion also requires MRIForge I/O support (`mriforge[io]`), including
   pydicom and SimpleITK; both installation commands above already include it.
 - MONAI is optional, used only by the developer reference-parity test.
-- Optional nvidia-ml-py for GPU-utilization reporting; a compatible NVIDIA driver
-  and CUDA-enabled PyTorch installation for GPU inference. Missing/import-failed
-  nvidia-ml-py is named explicitly in GPU status with its install command. When
-  memory queries succeed, missing utilization support does not block selection.
-  Driver/query failures retain their own diagnostic messages.
+- nvidia-ml-py provides GPU utilization reporting and the command-line
+  launcher's automatic GPU selection. The UI names missing packages beside the
+  compute-device dropdown. A compatible NVIDIA driver and CUDA-enabled PyTorch
+  installation are required for GPU inference.
 - Linux, Bash and standard Unix utilities; a browser for the UI. SSH tunnelling
   is useful for remote access. Native Windows deployment is not the target.
 
@@ -333,8 +347,7 @@ it excludes itself, trained weights, Git metadata and generated Python caches.
 It can be checked before obtaining the weights. The weights/cartilage and
 weights/joint folders each have a separate weight-only SHA256SUMS for checking the checkpoints after copying them. copy_provenance.json records the
 source files and their initial copy hashes. release_manifest.json identifies
-the snapshot and records intentional changes to the copied joint manifest and
-release-only inference code. The initial-copy hashes remain historical; use
+the current defaults and records the history of the inference release. The initial-copy hashes remain historical; use
 SHA256SUMS to verify the current release.
 
 Tests use synthetic masks/tensors/DICOM headers and mocked conversion,
@@ -343,8 +356,8 @@ mock MRIForge writer and check ordering, geometry preservation, failure and
 cancellation behavior. Network tests load checkpoints without a forward pass and compare
 randomly initialized networks on small synthetic tensors. The reference-parity
 test is skipped when optional MONAI is absent; it is not a deployment dependency.
-The checkpoint-loading test is skipped unless all four separately supplied
-weights are present in weights/cartilage and weights/joint:
+The checkpoint-loading test runs when all catalog checkpoints are available
+in weights/cartilage and weights/joint:
 
 ```bash
 python -B -m unittest discover -s verified_meniscus_and_cartilage_models_2026-11-11/tests -p 'test_*.py' -v

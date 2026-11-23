@@ -4,7 +4,7 @@ const html=fs.readFileSync(path.join(__dirname,'..','segmentation_ui.html'),'utf
 const nodes={};
 function node(id){
  if(nodes[id])return nodes[id];
- const element={value:'',textContent:'',children:[],disabled:false,checked:true,hidden:false,
+ const element={value:'',textContent:'',children:[],disabled:false,checked:true,hidden:false,dataset:{},
   replaceChildren(){this.children=[];},append(child){this.children.push(child);},
   close(){},showModal(){},focus(){},setCustomValidity(){}};
  if(['cartilageModel','meniscusModel','device'].includes(id)){

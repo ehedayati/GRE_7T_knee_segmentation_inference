@@ -11,7 +11,7 @@ const source = html.split('<script>')[1].split('</script>')[0];
 const nodes = {};
 function node(id) {
     if (nodes[id]) return nodes[id];
-    const element = {value:'', textContent:'', children:[], disabled:false, checked:true,
+    const element = {value:'', textContent:'', children:[], disabled:false, checked:true, dataset:{},
         setCustomValidity(){}, close(){}, showModal(){}, focus(){},
         replaceChildren(){this.children=[];}, append(child){this.children.push(child);}};
     if (id === 'device') {
@@ -41,6 +41,7 @@ const snapshot = devices => ({devices, error:null, cuda_available:devices.length
     cuda_visible_devices:'5,2',checked_at:'now'});
 const choices = () => node('device').options.map(option=>option.value);
 context.renderGPUs(snapshot([gpu(0),gpu(1,18)]));
+assert.equal(node('gpuSummary').textContent,'Up to date');
 assert.deepEqual(choices(),['auto','cpu','cuda:0','cuda:1']);
 assert(node('device').options[3].textContent.includes('18.0 GiB free'));
 assert.equal(node('device').value,'auto');
@@ -62,9 +63,15 @@ context.renderGPUs(snapshot([]));assert.equal(node('device').value,'auto');
 assert.deepEqual(choices(),['auto','cpu']);
 context.renderGPUs(snapshot([gpu(0,0,'unreadable'),gpu(1)]));
 assert(node('device').options.find(option=>option.value==='cuda:0').disabled);
+// The optional NVML warning leaves discovered devices selectable.
+context.renderGPUs({...snapshot([gpu(0),gpu(1)]),missing_packages:['nvidia-ml-py']});
+assert.equal(node('gpuSummary').textContent,'nvidia-ml-py unavailable');
+assert.deepEqual(choices(),['auto','cpu','cuda:0','cuda:1']);
 // A failed check does not discard the existing dropdown options/selection.
 node('device').value='cuda:1';node('device').onchange();
 context.renderGPUs({devices:[],error:'query failed'});
+assert.equal(node('gpuSummary').textContent,'GPU check failed');
+assert.equal(node('gpuSummary').title,'query failed');
 assert.equal(node('device').value,'cuda:1');
 assert(choices().includes('cuda:1'));
 // Restoring a run before the first GPU response must retain the requested choice.
@@ -75,21 +82,3 @@ context.restoreDeviceSelection('cuda:1');
 context.renderGPUs(snapshot([gpu(0),gpu(1)]));
 assert.equal(node('device').value,'cuda:1');
 console.log('PASS: native dropdown, discovered GPUs, selection persistence, restored selection, submitted cuda:N, disabled GPUs, CPU and query-error handling.');
-
-// Optional utilization dependencies must not invalidate a readable GPU.
-const missingNvml='nvidia-ml-py is not available. Install: python -m pip install nvidia-ml-py';
-const optional=snapshot([gpu(0)]);
-optional.warnings=['GPU utilization is unavailable: '+missingNvml];
-optional.missing_packages=['nvidia-ml-py'];
-optional.devices[0].utilization_error=missingNvml;
-context.renderGPUs(optional);
-assert(node('gpuSummary').textContent.includes(missingNvml));
-assert(!node('gpuSummary').textContent.includes('GPU check failed'));
-assert(node('gpuList').children[0].textContent.includes(missingNvml));
-assert(!node('device').options.find(option=>option.value==='cuda:0').disabled);
-// Dependency failures show a specific message; unrelated failures retain theirs.
-context.renderGPUs({devices:[],error:missingNvml,missing_packages:['nvidia-ml-py']});
-assert.equal(node('gpuSummary').textContent,missingNvml);
-context.renderGPUs({devices:[],error:'CUDA driver failure',missing_packages:[]});
-assert.equal(node('gpuSummary').textContent,'GPU check failed: CUDA driver failure');
-console.log('PASS: missing nvidia-ml-py diagnostics, usable GPU memory, distinct driver errors.');

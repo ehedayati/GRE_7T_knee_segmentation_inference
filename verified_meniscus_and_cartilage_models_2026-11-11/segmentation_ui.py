@@ -25,6 +25,8 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0,str(HERE))
+from model_catalog import default_checkpoint
 OUTPUT_NAMES = ['cartilage_only.nii.gz', 'meniscus_only.nii.gz',
                 'merged_cartilage_meniscus.nii.gz', 'merged_cartilage_meniscus_merge.json']
 ECHO_NAME = 'merged_cartilage_meniscus_all_echoes.nii.gz'
@@ -42,7 +44,7 @@ class Panel:
         self.bash = bash or shutil.which('bash')
         self.model_dirs = {'cartilage':Path(cartilage_dir).resolve(), 'meniscus':Path(meniscus_dir).resolve()}
         self.default_models = {
-            'cartilage':self.model_dirs['cartilage']/'top3_unet2_4echo.pt',
+            'cartilage':self.model_dirs['cartilage']/'cartilage_only.pt',
             'meniscus':self.model_dirs['meniscus']/'joint_unet_4echo_five_losses.pt'}
         self.token = secrets.token_urlsafe(32)
         self.lock = threading.Lock()
@@ -94,9 +96,19 @@ class Panel:
                 'network':cfg['Network'], 'echoes':echoes,
                 'classes':expected, 'sha256':entry['sha256'], 'crop_size':cfg['crop_size']}
 
+    def refresh_default_models(self):
+        errors=[]
+        for role,fallback in (('cartilage','cartilage_only.pt'),('meniscus','joint_unet_4echo_five_losses.pt')):
+            try:
+                self.default_models[role]=default_checkpoint(self.model_dirs[role],fallback)
+            except (OSError,ValueError,KeyError,TypeError) as error:
+                errors.append(f'{role.capitalize()} default: {error}')
+        return errors
+
     def models(self):
+        default_errors=self.refresh_default_models()
         result = {'defaults':{key:str(path) for key,path in self.default_models.items()},
-                  'cartilage':[], 'meniscus':[], 'errors':[]}
+                  'cartilage':[], 'meniscus':[], 'errors':default_errors}
         for role,folder in self.model_dirs.items():
             try:
                 with (folder/'manifest.json').open(encoding='utf-8') as stream:
@@ -242,6 +254,7 @@ class Panel:
             path = output/name
             if path.exists() or path.is_symlink():
                 raise ValueError(f'Output already exists: {path}. Choose a new output folder.')
+        self.refresh_default_models()
         cartilage = self.model_info(data.get('cartilage_model') or self.default_models['cartilage'],'cartilage')
         meniscus = self.model_info(data.get('meniscus_model') or self.default_models['meniscus'],'meniscus')
         settings = {'cartilage_model':cartilage['path'], 'meniscus_model':meniscus['path'],

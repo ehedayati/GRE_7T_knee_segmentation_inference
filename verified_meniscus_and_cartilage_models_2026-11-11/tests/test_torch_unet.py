@@ -43,13 +43,13 @@ class NetworkTests(unittest.TestCase):
     def tearDownClass(cls):
         torch.set_num_threads(cls.old_threads)
 
-    def test_all_four_checkpoints_load_strictly_without_forward_pass(self):
+    def test_catalog_checkpoints_load_strictly_without_forward_pass(self):
         weight_dirs = (ROOT / "weights/cartilage", ROOT / "weights/joint")
         missing = [folder / entry["checkpoint"] for folder in weight_dirs
                    for entry in json.loads((folder/"manifest.json").read_text(encoding="utf-8"))["models"]
                    if not (folder/entry["checkpoint"]).is_file()]
         if missing:
-            self.skipTest("Separately supplied weights are missing; restore all four checkpoints to run strict-loading verification")
+            self.skipTest("Separately supplied weights are missing; restore all catalog checkpoints to run strict-loading verification")
         for path, folder in zip(RUNNERS, weight_dirs):
             runner = load_runner(path)
             manifest = json.loads((folder/"manifest.json").read_text(encoding="utf-8"))

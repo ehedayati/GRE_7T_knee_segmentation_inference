@@ -6,8 +6,8 @@ set -euo pipefail
 
 usage() {
     printf 'Usage: bash %s INPUT_NIFTI OUTPUT_DIR [DEVICE] [MENISCUS_RADIUS_MM]\n' "${0##*/}"
-    printf 'Defaults to top3 UNet2 cartilage and five-loss joint inference; corrects meniscus residue, merges with overlaps = 5, then repeats across all echoes.\n'
-    printf 'DEVICE defaults to cuda:0; MENISCUS_RADIUS_MM defaults to 1.0. PYTHON_BIN defaults to python.\n'
+    printf 'Uses the default checkpoints from the model catalogs. Corrects meniscus residue, merges with overlaps = 5, then repeats across all echoes.\n'
+    printf 'DEVICE defaults to auto; MENISCUS_RADIUS_MM defaults to 1.0. PYTHON_BIN defaults to python.\n'
     printf 'Optional checkpoints: CARTILAGE_MODEL_PATH and MENISCUS_MODEL_PATH, with adjacent manifests.\n'
     printf 'Set ALL_ECHOES=0 to omit step 5; default ALL_ECHOES=1.\n'
 }
@@ -21,7 +21,7 @@ if (( $# < 2 || $# > 4 )) || [[ -z ${1:-} || -z ${2:-} ]]; then
 fi
 INPUT=$1
 OUT=$2
-DEVICE=${3:-cuda:0}
+DEVICE=${3:-auto}
 PYTHON_BIN=${PYTHON_BIN:-python}
 MENISCUS_RADIUS_MM=${4:-1.0}
 ALL_ECHOES=${ALL_ECHOES:-1}
@@ -37,10 +37,17 @@ fi
 [[ "$INPUT" == /* ]] || INPUT="$PWD/$INPUT"
 [[ "$OUT" == /* ]] || OUT="$PWD/$OUT"
 JOINT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-CART_DIR="$JOINT_DIR/../verified_cartilage_models_2026-11-10"
-WEIGHTS_DIR="$JOINT_DIR/../weights"
-CART_MODEL=${CARTILAGE_MODEL_PATH:-"$WEIGHTS_DIR/cartilage/top3_unet2_4echo.pt"}
-JOINT_MODEL=${MENISCUS_MODEL_PATH:-"$WEIGHTS_DIR/joint/joint_unet_4echo_five_losses.pt"}
+CART_MODEL=${CARTILAGE_MODEL_PATH:-}
+JOINT_MODEL=${MENISCUS_MODEL_PATH:-}
+if [[ -z "$CART_MODEL" ]]; then
+    CART_MODEL=$("$PYTHON_BIN" "$JOINT_DIR/model_catalog.py" --task cartilage)
+fi
+if [[ -z "$JOINT_MODEL" ]]; then
+    JOINT_MODEL=$("$PYTHON_BIN" "$JOINT_DIR/model_catalog.py" --task meniscus)
+fi
+if [[ "$DEVICE" == auto ]]; then
+    DEVICE=$("$PYTHON_BIN" "$JOINT_DIR/../gpu_runtime.py" --device auto)
+fi
 [[ "$CART_MODEL" == /* ]] || CART_MODEL="$PWD/$CART_MODEL"
 [[ "$JOINT_MODEL" == /* ]] || JOINT_MODEL="$PWD/$JOINT_MODEL"
 CART_MANIFEST="$(dirname -- "$CART_MODEL")/manifest.json"
@@ -60,7 +67,7 @@ if [[ "$ALL_ECHOES" == 1 ]]; then
 fi
 for path in "$INPUT" "$CART_MODEL" "$JOINT_MODEL" \
     "$CART_MANIFEST" "$JOINT_MANIFEST" \
-    "$CART_DIR/inference_single.py" "$JOINT_DIR/inference_single.py" \
+    "$JOINT_DIR/inference_single.py" "$JOINT_DIR/../torch_unet.py" \
     "$JOINT_DIR/correct_meniscus_residue.py" \
     "$JOINT_DIR/merge_cartilage_meniscus.py" \
     "${EXTRA_DEPENDENCIES[@]}"; do
@@ -91,7 +98,7 @@ trap cleanup EXIT
 
 printf "\n[1/$TOTAL_STEPS] Cartilage segmentation, device %s\n" "$DEVICE"
 printf 'Cartilage checkpoint: %s\n' "$CART_MODEL"
-"$PYTHON_BIN" -u "$CART_DIR/inference_single.py" \
+"$PYTHON_BIN" -u "$JOINT_DIR/inference_single.py" \
     --model-path "$CART_MODEL" \
     --input "$INPUT" \
     --output "$CART_OUTPUT" \

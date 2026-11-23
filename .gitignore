@@ -5,6 +5,10 @@
 *.pt2
 *.onnx
 
+# Temporary checkpoint installation files.
+/weights/.install.lock/
+/weights/.install-*/
+
 # Python caches, environments and editor files.
 __pycache__/
 *.py[cod]
