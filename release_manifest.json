@@ -6,7 +6,7 @@
   "cli_entrypoint": "run_segmentation.sh",
   "environment_status": "Install mriforge[io,torch] or mriforge[all], plus nvidia-ml-py; exact dependency versions not pinned",
   "default_cartilage_model": "weights/cartilage/cartilage_expanded_corrected.pt",
-  "default_meniscus_model": "weights/joint/joint_expanded_corrected.pt",
+  "default_meniscus_model": "weights/joint/joint_unet2_expanded_corrected.pt",
   "package_layout": "Shared application code with separate weights/cartilage and weights/joint directories; no dependency on the research checkout",
   "original_sources_unchanged": true,
   "release_only_changes": [
@@ -21,7 +21,8 @@
     "Added GRE DICOM series-folder UI input, MRIForge conversion adapter, saved NIfTI/sidecar, conversion progress/cancellation and DICOM regression tests; documented MRIForge conversion compatibility advice",
     "Prepared standalone repository .gitignore; documented separate model distribution and made root checksums independent of weights",
     "Moved weight manifests/checksums to weights/cartilage and weights/joint; updated UI/Bash defaults and README placement instructions; checkpoint bytes and filenames unchanged",
-    "Synced verified UI, catalog defaults, independent network selection and shared inference runtime; promoted expanded corrected cartilage and joint checkpoints"
+    "Synced verified UI, catalog defaults, independent network selection and shared inference runtime; promoted expanded corrected cartilage and joint checkpoints",
+    "Promoted the corrected joint UNet2 epoch 14 checkpoint after paired meniscus evaluation on 13 held-out scans."
   ],
   "validation": "Synthetic/mocked tests, checkpoint strict-loading without forward passes, and random-weight synthetic network parity; no MRI inference or patient mask processing",
   "runtime_dependencies": [
@@ -50,7 +51,7 @@
     "SimpleITK"
   ],
   "distribution": "Standalone inference repository rooted at this directory; trained checkpoints distributed separately",
-  "supported_model_count": 7,
+  "supported_model_count": 8,
   "weights_in_git": false,
   "checksum_scope": "Root SHA256SUMS: published code/documentation/manifests, excluding checkpoints, private publishing notes, caches and Git metadata; weights/cartilage and weights/joint retain weight-only SHA256SUMS",
   "weights_directories": {
@@ -87,7 +88,7 @@
     "targeted_python_tests_passed": 8,
     "launcher_help_and_bash_syntax": "passed",
     "model_defaults": "UI and command-line catalogs agree",
-    "checkpoints": "All seven matched their SHA-256 checksums and loaded strictly on CPU",
+    "checkpoints": "All eight matched their SHA-256 checksums and loaded strictly on CPU",
     "server_inference_tested": false
   },
   "weight_installer_entrypoint": "install_model.py"

@@ -41,17 +41,18 @@ weights/
   joint/
     manifest.json
     SHA256SUMS
-    joint_expanded_corrected.pt
+    joint_unet2_expanded_corrected.pt
 ```
 
 - **Cartilage weights** use the expanded corrected four-echo UNet2 at epoch 8
   for labels 1 and 2.
-- **Joint weights** use the expanded corrected four-echo UNet at epoch 2.
-  The combined pipeline uses its meniscus labels 3 and 4.
+- **Joint weights** use the expanded corrected four-echo UNet2 at epoch 14.
+  The combined pipeline uses its meniscus labels 3 and 4. Mean meniscus Dice
+  increased from 0.7423 to 0.7842 on the same 13 held-out scans.
 
 ```bash
 cp /path/to/cartilage_expanded_corrected.pt weights/cartilage/
-cp /path/to/joint_expanded_corrected.pt weights/joint/
+cp /path/to/joint_unet2_expanded_corrected.pt weights/joint/
 ```
 
 Keep the supplied filenames. The UI and CLI read `default_checkpoint` from
@@ -61,7 +62,8 @@ definitions. Checkpoint files are distributed separately.
 
 Optional alternatives in `weights/cartilage/` include `cartilage_only.pt`,
 `top3_unet2_4echo.pt`, `top1_unet_4echo.pt`, and `top2_unet2_3echo.pt`.
-`weights/joint/` also supports `joint_unet_4echo_five_losses.pt`.
+`weights/joint/` also supports the corrected UNet `joint_expanded_corrected.pt`
+and `joint_unet_4echo_five_losses.pt`.
 
 Reload the UI after adding checkpoints. Choose an installed alternative in
 **Networks** or set `CARTILAGE_MODEL_PATH` and `MENISCUS_MODEL_PATH` for the CLI.
@@ -203,7 +205,7 @@ uses NVML. Choose `cpu` or `cuda:N` to select a device explicitly.
 Stages:
 
 1. Cartilage-only inference with the expanded corrected UNet2, echoes [0,2,4,6].
-2. Joint inference for menisci with the expanded corrected UNet, echoes [0,2,4,6].
+2. Joint inference for menisci with the expanded corrected UNet2, echoes [0,2,4,6].
 3. Automatic meniscus correction and extraction of labels 3/4.
 4. Merge with cartilage labels 1/2, flagging overlaps as label 5.
 5. Optional repetition of the merged mask across every input echo.

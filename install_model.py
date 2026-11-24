@@ -12,8 +12,8 @@ from pathlib import Path
 import re
 import shutil
 import sys
-import tempfile
 from types import SimpleNamespace
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parent
 RUNNER_DIR = ROOT / "verified_meniscus_and_cartilage_models_2026-11-11"
@@ -211,7 +211,8 @@ def install(args, package=ROOT):
         if (entry_changed or (has_target and copy_needed)) and not args.replace:
             raise FileExistsError(f"{name} already has different weights or settings. Choose another --name or pass --replace.")
 
-        stage = Path(tempfile.mkdtemp(prefix=".install-", dir=weights))
+        stage = weights / f".install-{uuid4().hex}"
+        stage.mkdir()
         retain = False
         try:
             prepared = stage / name

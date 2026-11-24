@@ -65,7 +65,31 @@
         "crop_size": 256,
         "window_size": 32
       }
+    },
+    {
+      "epoch": 14,
+      "validation_dice": 0.8532280604578758,
+      "inference": {
+        "Network": "UNet2",
+        "Unet_res_no": 3,
+        "num_echos": 4,
+        "specific_echos": [
+          0,
+          2,
+          4,
+          6
+        ],
+        "out_channel": 5,
+        "normalize": true,
+        "z_score": true,
+        "crop_size": 256,
+        "window_size": 32
+      },
+      "checkpoint": "joint_unet2_expanded_corrected.pt",
+      "name": "joint_unet2_expanded_corrected",
+      "sha256": "6f3e440193e83903312b6cd3bf9ea1b9f4cd8eeb008019741dfdc58a03da72c8",
+      "bytes": 14447167
     }
   ],
-  "default_checkpoint": "joint_expanded_corrected.pt"
+  "default_checkpoint": "joint_unet2_expanded_corrected.pt"
 }
