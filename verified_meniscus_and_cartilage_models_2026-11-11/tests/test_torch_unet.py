@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 
+import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,6 +43,29 @@ class NetworkTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         torch.set_num_threads(cls.old_threads)
+
+    def test_variable_matrix_preserves_voxel_coordinates(self):
+        class SignModel(torch.nn.Module):
+            def forward(self, patch):
+                assert tuple(patch.shape) == (1, 1, 3, 4, 4)
+                signal = patch[:, 0]
+                return torch.stack((-signal, signal), dim=1)
+
+        for path in RUNNERS:
+            runner = load_runner(path)
+            for shape in ((4, 5, 7), (11, 5, 7), (11, 12, 7), (1, 1, 1)):
+                with self.subTest(runner=path.parent.name, shape=shape):
+                    x, y, z = np.indices(shape)
+                    expected_signal = ((x + y + z + 1) % 3 != 0).astype(np.uint8)
+                    image = (2 * expected_signal.astype(np.float32) - 1)[..., None]
+                    expected = expected_signal
+                    if shape[0] == 11:
+                        expected = np.zeros(shape, dtype=np.uint8)
+                        valid_y = slice(2, 10) if shape[1] == 12 else slice(None)
+                        expected[1:9, valid_y] = expected_signal[1:9, valid_y]
+                    labels = runner.segment(image, SignModel(), torch.device("cpu"), 4, 3, 2)
+                    self.assertEqual(labels.shape, shape)
+                    np.testing.assert_array_equal(labels, expected)
 
     def test_catalog_checkpoints_load_strictly_without_forward_pass(self):
         weight_dirs = (ROOT / "weights/cartilage", ROOT / "weights/joint")

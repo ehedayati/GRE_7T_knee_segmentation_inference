@@ -260,7 +260,6 @@ class Panel:
         settings = {'cartilage_model':cartilage['path'], 'meniscus_model':meniscus['path'],
                     'input':str(source), 'input_type':input_type, 'output':str(output), 'device':device,
                     'required_echoes':max(cartilage['echoes']+meniscus['echoes'])+1,
-                    'min_xy':2*max(cartilage['crop_size'],meniscus['crop_size']),
                     'radius':radius, 'all_echoes':echoes,
                     'output_parent':str(output.parent), 'output_name':output.name}
         with self.lock:
@@ -307,8 +306,7 @@ class Panel:
                     self.state.update(stage=1, message='Convert GRE DICOM with MRIForge')
                     self.logs.append(f"[1/{self.state['total']}] Convert GRE DICOM with MRIForge")
                 command = [sys.executable, '-u', str(self.converter), '--input', settings['input'],
-                           '--output', source, '--required-echoes', str(settings['required_echoes']),
-                           '--min-xy', str(settings['min_xy'])]
+                           '--output', source, '--required-echoes', str(settings['required_echoes'])]
                 conversion_code = self._execute(command, env, stage_offset=None)
                 with self.lock:
                     if self.cancelled:

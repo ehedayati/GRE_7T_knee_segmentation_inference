@@ -116,7 +116,7 @@ if 'missing' not in a.input:out.with_name('gre.json').write_text('{}')
         self.assertEqual(status['settings']['inference_input'],converted)
         args=json.loads((out/'converted_input/conversion_args.json').read_text())
         self.assertEqual(args['required_echoes'],'7')
-        self.assertEqual(args['min_xy'],'512')
+        self.assertIsNone(args['min_xy'])
         self.assertTrue(any('[1/6] Convert GRE DICOM' in line for line in status['logs']))
         self.assertTrue(any('[2/6] Mock cartilage' in line for line in status['logs']))
 

@@ -90,6 +90,8 @@ def prepare_image(raw: np.ndarray, echoes: list[int], cfg) -> np.ndarray:
         raw = raw[..., None]
     if raw.ndim != 4:
         raise ValueError(f"Expected a 3-D/4-D NIfTI, got shape {raw.shape}")
+    if min(raw.shape[:3]) < 1:
+        raise ValueError(f"Input needs nonempty X, Y and slice dimensions; got {raw.shape}")
     if not echoes or min(echoes) < 0 or max(echoes) >= raw.shape[-1]:
         raise ValueError(f"Echoes {echoes} invalid for {raw.shape[-1]} input echoes")
 
@@ -114,7 +116,7 @@ def segment(
     window_size: int,
     classes: int,
 ) -> np.ndarray:
-    """Apply the training-time interleaved quadrants, center crop, and slice blocks."""
+    """Run fixed-size blocks on the centered, interleaved views of the input grid."""
     if crop_size <= 0 or window_size <= 0:
         raise ValueError("Crop and window sizes must be positive")
     output = np.zeros(image.shape[:3], np.uint16 if classes > 255 else np.uint8)
@@ -122,19 +124,24 @@ def segment(
     for quadrant in range(4):
         row, column = divmod(quadrant, 2)
         view = image[row::2, column::2]
-        if min(view.shape[:2]) < crop_size:
-            raise ValueError(f"Quadrant {view.shape[:2]} is smaller than crop {crop_size}")
-        x0 = (view.shape[0] - crop_size) // 2
-        y0 = (view.shape[1] - crop_size) // 2
-        cropped = view[x0:x0 + crop_size, y0:y0 + crop_size]
-        quadrant_output = np.zeros(view.shape[:3], output.dtype)
+        width, height, depth = view.shape[:3]
+        if not width or not height:
+            continue
+        x0 = max(0, (width - crop_size) // 2)
+        y0 = max(0, (height - crop_size) // 2)
+        nx, ny = min(width, crop_size), min(height, crop_size)
+        source_x, source_y = slice(x0, x0 + nx), slice(y0, y0 + ny)
+        pad_x, pad_y = (crop_size - nx) // 2, (crop_size - ny) // 2
+        patch_x, patch_y = slice(pad_x, pad_x + nx), slice(pad_y, pad_y + ny)
+        quadrant_output = output[row::2, column::2]
 
-        for z0 in range(0, cropped.shape[2], window_size):
-            valid = min(window_size, cropped.shape[2] - z0)
+        for z0 in range(0, depth, window_size):
+            valid = min(window_size, depth - z0)
+            source_z = slice(z0, z0 + valid)
             block = np.zeros(
                 (crop_size, crop_size, window_size, image.shape[-1]), np.float32
             )
-            block[:, :, :valid] = cropped[:, :, z0:z0 + valid]
+            block[patch_x, patch_y, :valid] = view[source_x, source_y, source_z]
             tensor = (
                 torch.from_numpy(block).permute(3, 2, 0, 1).unsqueeze(0).to(device)
             )
@@ -144,11 +151,7 @@ def segment(
             if isinstance(logits, dict):
                 logits = logits.get("out", next(iter(logits.values())))
             labels = torch.argmax(logits, dim=1)[0, :valid].cpu().numpy()
-            quadrant_output[
-                x0:x0 + crop_size, y0:y0 + crop_size, z0:z0 + valid
-            ] = np.moveaxis(labels, 0, 2)
-
-        output[row::2, column::2] = quadrant_output
+            quadrant_output[source_x, source_y, source_z] = np.moveaxis(labels, 0, 2)[patch_x, patch_y]
     return output
 
 
@@ -184,8 +187,6 @@ def main() -> None:
     nii = nib.load(str(input_path))
     raw = np.asanyarray(nii.dataobj)
     image = prepare_image(raw, list(cfg.specific_echos), cfg)
-    if min(image.shape[:2]) < 2 * cfg.crop_size or image.shape[2] < 1:
-        raise ValueError(f"Input needs X/Y >= {2 * cfg.crop_size} and nonzero depth; got {image.shape}")
     print(f"Input {raw.shape}; echoes {cfg.specific_echos}; device {device}")
     model = load_model(cfg, model_path, device)
     labels = segment(image, model, device, cfg.crop_size, cfg.window_size, cfg.out_channel)

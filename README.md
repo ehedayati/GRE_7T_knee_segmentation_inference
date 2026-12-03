@@ -160,9 +160,9 @@ follow. DICOM input has six steps with all-echo output, or five without it.
 
 Select the actual series folder containing the files, rather than a parent
 patient/study folder. Mixed series are rejected instead of silently choosing
-one. Converted images must contain enough echoes for both selected networks
-and meet their spatial size requirements. The defaults require at least seven
-echoes and X/Y >=512. Conversion failures stop the run before inference.
+one. Converted images must have nonempty spatial dimensions and enough echoes
+for both selected networks. The defaults require at least seven echoes.
+Conversion failures stop the run before inference.
 
 **Always use the MRIForge DICOM-to-NIfTI converter for compatible results, even
 when preparing NIfTI input separately.** Keep its echo ordering and geometry;
@@ -313,7 +313,12 @@ above, with the expected number of output classes for their role.
 
 - GRE magnitude DICOM series folder (UI), or original 4-D GRE NIfTI with echoes
   last. Always use MRIForge for DICOM-to-NIfTI conversion and retain its layout.
-- At least seven echoes for the default networks, and X/Y dimensions >=512.
+- At least seven echoes for the default networks. GRE matrices can be rectangular and
+  can have odd X/Y sizes or a different slice count. Inference center-pads smaller
+  in-plane views, center-crops larger views as in training, and pads the final slice
+  window as needed. The output mask keeps the input shape and affine. Voxels outside
+  the center crop are background. Accuracy can vary with voxel spacing, orientation,
+  and how well the scan centers the knee.
 - MRI/masks on matching spatial grids. No registration/resampling is performed.
 - Valid spatial units for distance-based correction; the standalone correction
   accepts explicit --spacing-mm when units are unknown.

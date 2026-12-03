@@ -36,7 +36,7 @@ def find_series(source, pydicom):
     return next(iter(series))
 
 
-def convert(source: Path, output: Path, required_echoes=7, min_xy=512):
+def convert(source: Path, output: Path, required_echoes=7, min_xy=1):
     source = Path(source).expanduser().resolve()
     output = Path(output).expanduser().absolute()
     if not source.is_dir():
@@ -78,7 +78,7 @@ def main():
     parser.add_argument('--input', required=True, type=Path, help='One GRE magnitude DICOM series folder')
     parser.add_argument('--output', required=True, type=Path, help='New .nii.gz path; matching .json is also saved')
     parser.add_argument('--required-echoes', type=int, default=7)
-    parser.add_argument('--min-xy', type=int, default=512)
+    parser.add_argument('--min-xy', type=int, default=1)
     args = parser.parse_args()
     try:
         convert(args.input, args.output, args.required_echoes, args.min_xy)
